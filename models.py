@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, ForeignKey, Boolean
+from sqlalchemy import Column, Integer, String, ForeignKey, Boolean, Text
 from sqlalchemy.orm import relationship
 from database import Base
 
@@ -32,6 +32,10 @@ class Question(Base):
     id       = Column(Integer, primary_key=True, index=True)
     text     = Column(String, nullable=False)
     topic_id = Column(Integer, ForeignKey("topics.id"), nullable=False)
+    # Learn-mode feedback (all optional): shown after the learner answers.
+    explanation = Column(Text, nullable=True)   # why the correct answer is right
+    tip         = Column(Text, nullable=True)   # short exam tip / common trap
+    lab_ref     = Column(String, nullable=True) # e.g. services-networking/34-clusterip
 
     topic   = relationship("Topic", back_populates="questions")
     options = relationship("Option", back_populates="question", cascade="all, delete")
@@ -44,6 +48,7 @@ class Option(Base):
     text        = Column(String, nullable=False)
     is_correct  = Column(Boolean, default=False)
     question_id = Column(Integer, ForeignKey("questions.id"), nullable=False)
+    explanation = Column(Text, nullable=True)   # why this option is right / wrong
 
     question = relationship("Question", back_populates="options")
 

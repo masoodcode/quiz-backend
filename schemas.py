@@ -337,3 +337,34 @@ class YamlJudgeOut(BaseModel):
     score:      int     # 0-100
     feedback:   str
     issues:     List[str] = []   # specific problems found
+
+
+# ---- Learn-mode feedback ----
+class FeedbackOptionOut(BaseModel):
+    id:          int
+    is_correct:  bool
+    explanation: Optional[str] = None
+
+
+class FeedbackOut(BaseModel):
+    question_id:       int
+    correct_option_id: int
+    explanation:       Optional[str] = None
+    tip:               Optional[str] = None
+    lab_ref:           Optional[str] = None
+    options:           List[FeedbackOptionOut]
+
+
+class FeedbackItemIn(BaseModel):
+    topic_id:      int
+    question_text: str
+    explanation:   Optional[str] = None
+    tip:           Optional[str] = None
+    lab_ref:       Optional[str] = None
+    options:       dict = {}        # option text -> why it is right / wrong
+
+
+class FeedbackBulkOut(BaseModel):
+    updated:        int
+    options_set:    int
+    not_found:      List[str] = []

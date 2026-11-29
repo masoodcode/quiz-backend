@@ -25,6 +25,7 @@ from schemas import (
     YamlTopicOut, YamlTopicIn, YamlSectionIn,
     YamlExerciseOut, YamlExerciseSummaryOut, YamlExerciseIn,
     YamlJudgeIn, YamlJudgeOut,
+    FeedbackOut, FeedbackOptionOut, FeedbackItemIn, FeedbackBulkOut,
 )
 from seed import seed
 
@@ -952,3 +953,61 @@ def delete_all_topics_in_category(
         "message":       f"Deleted {count} topics and all their questions from '{category.name}'",
         "topics_deleted": count,
     }
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+# LEARN-MODE FEEDBACK — explanation shown after the learner answers a question.
+# The question list never contains answers; the app asks for feedback only after
+# the learner has picked an option, so exam mode is unaffected.
+# ═════════════════════════════════════════════════════════════════════════════
+
+@app.get("/questions/{question_id}/feedback", response_model=FeedbackOut)
+def get_question_feedback(question_id: int, db: Session = Depends(get_db)):
+    q = db.query(Question).filter(Question.id == question_id).first()
+    if not q:
+        raise HTTPException(status_code=404, detail="Question not found")
+    opts = sorted(q.options, key=lambda o: o.id)
+    correct = next((o for o in opts if o.is_correct), None)
+    if correct is None:
+        raise HTTPException(status_code=404, detail="Question has no correct option")
+    return FeedbackOut(
+        question_id=q.id,
+        correct_option_id=correct.id,
+        explanation=q.explanation,
+        tip=q.tip,
+        lab_ref=q.lab_ref,
+        options=[FeedbackOptionOut(id=o.id, is_correct=bool(o.is_correct),
+                                   explanation=o.explanation) for o in opts],
+    )
+
+
+@app.post("/admin/feedback/bulk", response_model=FeedbackBulkOut)
+def set_feedback_bulk(
+    payload: List[FeedbackItemIn],
+    db: Session = Depends(get_db),
+    _: str = Depends(require_api_key),
+):
+    """Attach explanations to existing questions. A question is matched by
+    topic_id + exact question text, and each option by its exact text."""
+    updated, options_set, missing = 0, 0, []
+    for item in payload:
+        q = (db.query(Question)
+               .filter(Question.topic_id == item.topic_id, Question.text == item.question_text)
+               .first())
+        if not q:
+            missing.append(item.question_text[:80])
+            continue
+        q.explanation = item.explanation
+        q.tip = item.tip
+        q.lab_ref = item.lab_ref
+        by_text = {o.text: o for o in q.options}
+        for opt_text, why in (item.options or {}).items():
+            o = by_text.get(opt_text)
+            if o is None:
+                missing.append(f"option of '{item.question_text[:50]}': {opt_text[:40]}")
+                continue
+            o.explanation = why
+            options_set += 1
+        updated += 1
+    db.commit()
+    return FeedbackBulkOut(updated=updated, options_set=options_set, not_found=missing)

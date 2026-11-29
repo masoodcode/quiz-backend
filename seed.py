@@ -71,6 +71,20 @@ def reset_tables():
                     ))
                     conn.commit()
 
+    # Learn-mode feedback columns (nullable, safe to add to a live table).
+    for table, cols in (("questions", ("explanation", "tip", "lab_ref")),
+                        ("options", ("explanation",))):
+        if table in inspector.get_table_names():
+            have = [c["name"] for c in inspector.get_columns(table)]
+            for col in cols:
+                if col not in have:
+                    print(f"Adding {table}.{col} column...")
+                    kind = "VARCHAR" if col == "lab_ref" else "TEXT"
+                    if_not = "IF NOT EXISTS " if engine.dialect.name == "postgresql" else ""
+                    with engine.connect() as conn:
+                        conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {if_not}{col} {kind}"))
+                        conn.commit()
+
     print("Tables ready.")
 
 seed_data = [
